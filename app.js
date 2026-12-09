@@ -188,12 +188,13 @@ var h = head("出發前確認", "#/t/" + t.id, '<button class="fab" id="addC">+<
 cs.forEach(function (c) {
 var late = !c.done && c.due && c.due < today();
 h += '<div class="li"><button class="chk' + (c.done ? " on" : "") + '" data-t="' + c.id + '">' + (c.done ? "✓" : "") + '</button><div class="grow" data-e="' + c.id + '"><div style="' + (c.done ? "text-decoration:line-through;color:#8a9aa3" : "") + '">' + esc(c.text) + "</div>" +
-(c.due ? '<span class="tag' + (late ? " warn" : "") + '">' + (late ? "已過期 " : "期限 ") + md(c.due) + "</span>" : "") + "</div></div>";
+(c.due ? '<span class="tag' + (late ? " warn" : "") + '">' + (late ? "已過期 " : "期限 ") + md(c.due) + "</span>" : "") + '</div><button class="del" data-x="' + c.id + '" aria-label="刪除">🗑️</button></div>';
 });
 app.innerHTML = h + "</div>";
 document.getElementById("addC").onclick = function () { editCk(t, {}); };
 app.querySelectorAll("[data-t]").forEach(function (b) { b.onclick = function () { var c = find(t.checklist, b.dataset.t); c.done = !c.done; c.updatedAt = now(); save(); render(); }; });
 app.querySelectorAll("[data-e]").forEach(function (b) { b.onclick = function () { editCk(t, find(t.checklist, b.dataset.e)); }; });
+app.querySelectorAll("[data-x]").forEach(function (b) { b.onclick = function () { var c = find(t.checklist, b.dataset.x); if (confirm("刪除「" + c.text + "」？")) { del(t, c); render(); toast("已刪除"); } }; });
 }
 function editCk(t, c) { openForm(c.id ? "編輯項目" : "新增項目", [["text", "要做的事", "text", null, "req"], ["due", "期限", "date"]], c, function (v) { upsert(t, "checklist", c, v); }, c.id ? function () { del(t, c); } : null); }
 function find(arr, id) { return arr.filter(function (x) { return x.id === id; })[0]; }

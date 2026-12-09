@@ -1,4 +1,4 @@
-var V = "trip-v2";
+var V = "trip-v3";
 var FILES = ["./", "index.html", "app.js", "merge.js", "seed.js", "manifest.webmanifest", "icon-192.png", "icon-512.png", "apple-touch-icon.png"];
 self.addEventListener("install", function (e) { e.waitUntil(caches.open(V).then(function (c) { return c.addAll(FILES); })); self.skipWaiting(); });
 self.addEventListener("activate", function (e) {
