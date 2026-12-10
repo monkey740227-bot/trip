@@ -128,16 +128,15 @@ save(); location.hash = "#/t/" + t.id;
 }, t.id ? function () { t.deleted = true; t.updatedAt = now(); save(); location.hash = "#/"; } : null);
 }
 function vTrip(t) {
-var h = '<a class="back" href="#/">‹ 我的旅行</a><div class="hero" style="margin-top:6px">' + cover(t.cover) + "<b>" + esc(t.dest.split("・")[0]) + "</b></div>";
-h += '<h1 style="margin:14px 0 0;font-size:24px">' + esc(t.name) + '</h1><div class="muted">' + esc(t.dest) + "<br>" + t.start.replace(/-/g, ".") + " — " + t.end.slice(5).replace("-", ".") + "・" + (nights(t) + 1) + "天" + nights(t) + "夜</div>";
-h += '<div class="row" style="margin:12px 0"><button class="btn" id="edT">✏️ 編輯旅行</button></div>';
+var st = status(t), left = Math.ceil((parse(t.start) - parse(today())) / 864e5);
+var pill = st === "soon" ? "還有 " + left + " 天出發" : st === "now" ? "旅行中・DAY " + (days(t).indexOf(today()) + 1) : "旅程已結束";
 var need = live(t.checklist).filter(function (c) { return !c.done; }).length, dn = live(t.dining).filter(function (d) { return d.status === "需處理"; }).length;
-h += '<div class="grid">' + tile("plan", "🗓️", "行程") + tile("check", "✅", "出發前確認" + (need ? "（" + need + "）" : "")) + tile("map", "🗺️", "地圖") +
-tile("stay", "🛏️", "住宿") + tile("dining", "🍽️", "餐廳預約" + (dn ? "（" + dn + "）" : "")) + tile("money", "💰", "花費") + "</div>";
-h += '<div class="sec"><div style="font-weight:600;margin:2px 4px 10px">▦ 更多工具</div><div class="grid">' + tile("members", "👥", "旅伴") + tile("tickets", "🎫", "票券") + tile("phrases", "💬", "常用語") +
-tile("print", "📄", "匯出 PDF") + '<a class="tile" href="#" id="shareT" style="color:inherit"><i>🔗</i>分享</a>' + tile("import", "📥", "匯入行程") + "</div></div>";
+var h = '<a class="back" href="#/">‹ 我的旅行</a><div class="page"><div class="pdate">' + t.start.replace(/-/g, ".") + " — " + t.end.slice(5).replace("-", ".") + '</div><div class="ptitle">' + esc(t.name) + '</div><div class="psub">' + esc(t.dest) + "｜" + (t.members || []).length + " 人・" + (nights(t) + 1) + "天" + nights(t) + '夜</div><span class="pill">' + pill + '</span><div class="banner">' + cover(t.cover) + "</div>";
+h += '<div class="grid">' + tile("plan", "🗓️", "每日行程") + tile("map", "🗺️", "地圖路線") + tile("stay", "🛏️", "住宿管理") + tile("dining", "🍽️", "餐廳預約" + (dn ? "（" + dn + "）" : "")) + tile("tickets", "🎫", "票券交通") + tile("check", "📋", "出發前確認" + (need ? "（" + need + "）" : "")) + "</div>";
+h += '<div class="grid2">' + tile("money", "💰", "旅費記帳", " lg pink") + tile("members", "👥", "旅伴", " lg blue") + "</div>" + tile("print", "📄", "匯出 PDF 行程", " wide") + "</div>";
+h += '<div class="sec"><div style="font-weight:700;margin:2px 4px 10px">▦ 更多工具</div><div class="grid">' + tile("phrases", "💬", "常用語") + '<a class="tile" href="#" id="shareT" style="color:inherit"><i>🔗</i>分享</a>' + tile("import", "📥", "匯入行程") + '</div></div><div class="edit-row"><button class="btn" id="edT">✏️ 編輯旅行</button></div>';
 app.innerHTML = h;
-function tile(k, i, n) { return '<a class="tile" style="color:inherit" href="#/t/' + t.id + "/" + k + '"><i>' + i + "</i>" + n + "</a>"; }
+function tile(k, i, n, c) { return '<a class="tile' + (c || "") + '" style="color:inherit" href="#/t/' + t.id + "/" + k + '"><i>' + i + "</i>" + n + "</a>"; }
 document.getElementById("edT").onclick = function () { editTrip(t); };
 document.getElementById("shareT").onclick = function (e) { e.preventDefault(); location.hash = "#/sync"; toast("用「邀請碼」把旅行分享給旅伴"); };
 }
