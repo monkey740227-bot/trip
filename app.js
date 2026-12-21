@@ -18,7 +18,8 @@ function nights(t) { return Math.round((parse(t.end) - parse(t.start)) / 864e5);
 function live(arr) { return (arr || []).filter(function (r) { return !r.deleted; }); }
 function byTime(a, b) { return (a.date + (a.time || "99")).localeCompare(b.date + (b.time || "99")); }
 function gq(q) { return "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(q); }
-function gdir(a, b) { return "https://www.google.com/maps/dir/?api=1&origin=" + encodeURIComponent(a) + "&destination=" + encodeURIComponent(b) + "&travelmode=driving"; }
+var TRANSPORTS = { walking: ["🚶 步行", "walking"], transit: ["🚇 捷運 MRT", "transit"], bus: ["🚌 巴士", "transit"], grab: ["🚗 Grab", "driving"], driving: ["🚙 開車", "driving"] };
+function gdir(a, b, mode) { return "https://www.google.com/maps/dir/?api=1&origin=" + encodeURIComponent(a) + "&destination=" + encodeURIComponent(b) + "&travelmode=" + ((TRANSPORTS[mode] || TRANSPORTS.transit)[1]); }
 function toast(m) { var t = document.createElement("div"); t.className = "toast"; t.textContent = m; document.body.appendChild(t); setTimeout(function () { t.remove(); }, 2200); }
 function status(t) { var d = today(); return d < t.start ? "soon" : d > t.end ? "past" : "now"; }
 var TYPEI = { "交通": "🚆", "景點": "📍", "餐廳": "🍽️", "住宿": "🛏️", "購物": "🛍️", "其他": "📝" };
@@ -88,8 +89,9 @@ m.addEventListener("click", function (e) { if (e.target === m) m.remove(); });
 m.querySelector("#f_x").onclick = function () { m.remove(); };
 if (onDelete) m.querySelector("#f_del").onclick = function () { if (confirm("確定刪除？")) { m.remove(); onDelete(); render(); } };
 m.querySelector("#f_ok").onclick = function () {
-var out = {};
-fields.forEach(function (f) { var v = m.querySelector("#f_" + f[0]).value; out[f[0]] = f[2] === "number" ? (v === "" ? "" : +v) : v.trim(); });
+var out = {}, bad = null;
+fields.forEach(function (f) { var el = m.querySelector("#f_" + f[0]); if (el.validity && el.validity.badInput) bad = f[1]; var v = el.value; out[f[0]] = f[2] === "number" ? (v === "" ? "" : +v) : v.trim(); });
+if (bad) { toast("「" + bad + "」還沒填完整，請補齊或清空"); return; }
 if (fields[0] && fields[0][4] === "req" && out[fields[0][0]] === "") { toast("請填「" + fields[0][1] + "」"); return; }
 if (onSave(out) === false) return; m.remove(); render();
 };
@@ -102,6 +104,10 @@ save();
 function del(t, rec) { rec.deleted = true; rec.updatedAt = now(); save(); }
 function head(title, back, right) {
 return (back ? '<a class="back noprint" href="' + back + '">‹ 返回</a>' : "") + '<div class="top"><h1>' + esc(title) + "</h1>" + (right || "") + "</div>";
+}
+var SUBTABS = [["plan", "🗓️ 每日行程"], ["map", "🗺️ 地圖路線"], ["stay", "🛏️ 住宿"], ["dining", "🍽️ 餐廳"], ["tickets", "🎫 票券交通"], ["check", "📋 出發前確認"], ["money", "💰 記帳"], ["members", "👥 旅伴"], ["phrases", "💬 常用語"]];
+function subTabs(t, cur) {
+return '<div class="tabs noprint">' + SUBTABS.map(function (x) { return '<a class="tab' + (x[0] === cur ? " on" : "") + '" href="#/t/' + t.id + "/" + x[0] + '">' + x[1] + "</a>"; }).join("") + "</div>";
 }
 function tripCard(t) {
 var st = status(t), tag = st === "past" ? '<span class="tag">已結束</span>' : st === "now" ? '<span class="tag ok">旅行中</span>' : '<span class="tag warn">倒數 ' + Math.ceil((parse(t.start) - parse(today())) / 864e5) + " 天</span>";
@@ -147,13 +153,18 @@ return '<div class="days noprint">' + days(t).map(function (x, i) { return '<a c
 function vPlan(t, q) {
 var d = pickDay(t, q.d), base = "#/t/" + t.id + "/plan";
 var its = live(t.items).filter(function (i) { return i.date === d; }).sort(byTime);
-var h = head("行程", "#/t/" + t.id, '<button class="fab" id="addI">+</button>') + dayStrip(t, d, base);
-h += '<div class="muted" style="margin-bottom:10px">DAY ' + (days(t).indexOf(d) + 1) + "・" + md(d) + (its.length > 1 ? '・<a target="_blank" href="' + dayRoute(its) + '">開啟當天路線</a>' : "") + "</div>";
+var h = head("行程", "#/t/" + t.id, '<button class="fab" id="addI">+</button>') + subTabs(t, "plan") + dayStrip(t, d, base);
+var tonight = live(t.stays).filter(function (s) { return s.checkin <= d && d < s.checkout; }).map(function (s) { return s.name; });
+h += '<div class="daycard"><div class="d1">DAY ' + (days(t).indexOf(d) + 1) + "・" + md(d) + '</div><div class="d2">共 ' + its.length + " 站・🛏️ 今晚住：" + (tonight.length ? esc(tonight.join("、")) : "未設定") + (its.length > 1 ? '・<a target="_blank" style="color:#fff;text-decoration:underline" href="' + dayRoute(its) + '">當天路線</a>' : "") + "</div></div>";
+h += '<input class="search noprint" id="planQ" type="search" placeholder="🔍 搜尋今日景點、地點、備註…"><div class="muted" id="planQn" style="margin:-4px 0 10px"></div>';
 h += '<div class="tl">';
 its.forEach(function (it, i) {
 var prev = its[i - 1];
-if (prev && prev.place && it.place) h += '<div class="leg">↓ <a target="_blank" href="' + gdir(prev.place, it.place) + '">從上一站導航</a></div>';
-h += '<div class="ev' + (it.done ? " done" : "") + '" data-id="' + it.id + '"><div class="tm">' + esc(it.time || "") + (it.end ? "<br>" + esc(it.end) : "") + '</div><div class="dot"></div>' +
+if (prev && prev.place && it.place) {
+var tm = TRANSPORTS[it.transport] ? it.transport : "transit";
+h += '<div class="leg" data-leg="' + it.id + '">↓ <select data-transport="' + it.id + '" aria-label="到這站的交通方式">' + Object.keys(TRANSPORTS).map(function (k) { return '<option value="' + k + '"' + (k === tm ? " selected" : "") + ">" + TRANSPORTS[k][0] + "</option>"; }).join("") + '</select><a target="_blank" data-nav="' + it.id + '" href="' + gdir(prev.place, it.place, tm) + '">導航到這站</a></div>';
+}
+h += '<div class="ev' + (it.done ? " done" : "") + '" data-id="' + it.id + '" data-search="' + esc((it.title + " " + (it.place || "") + " " + (it.note || "")).toLowerCase()) + '"><div class="tm">' + esc(it.time || "") + (it.end ? "<br>" + esc(it.end) : "") + '</div><div class="dot"></div>' +
 '<div class="row"><div class="grow ttl">' + (TYPEI[it.type] || "📝") + " " + esc(it.title) + '</div><button class="chk' + (it.done ? " on" : "") + '" data-done="' + it.id + '" aria-label="完成">' + (it.done ? "✓" : "") + "</button></div>" +
 (it.note ? '<div class="muted">' + esc(it.note) + "</div>" : "") + '<div class="meta">' + (it.place ? '<a class="tag" target="_blank" href="' + gq(it.place) + '">📍 ' + esc(it.place) + "</a>" : "") + "</div></div>";
 });
@@ -167,6 +178,21 @@ el.onclick = function (e) { if (e.target.closest("a,button")) return; var it = t
 app.querySelectorAll("[data-done]").forEach(function (b) {
 b.onclick = function () { var it = t.items.filter(function (x) { return x.id === b.dataset.done; })[0]; it.done = !it.done; it.updatedAt = now(); save(); render(); };
 });
+app.querySelectorAll("[data-transport]").forEach(function (sel) {
+sel.onchange = function () {
+var it = find(t.items, sel.dataset.transport), idx = its.indexOf(it), prev = its[idx - 1];
+it.transport = sel.value; it.updatedAt = now(); save();
+var a = app.querySelector('[data-nav="' + it.id + '"]'); if (a && prev) a.href = gdir(prev.place, it.place, sel.value);
+toast("交通方式已存：" + TRANSPORTS[sel.value][0]);
+};
+});
+var qEl = document.getElementById("planQ");
+qEl.oninput = function () {
+var q = qEl.value.trim().toLowerCase(), n = 0;
+app.querySelectorAll(".ev").forEach(function (el) { var hit = !q || el.dataset.search.indexOf(q) >= 0; el.style.display = hit ? "" : "none"; if (hit) n++; });
+app.querySelectorAll("[data-leg]").forEach(function (el) { el.style.display = q ? "none" : ""; });
+document.getElementById("planQn").textContent = q ? "符合 " + n + " 站（共 " + its.length + " 站）" : "";
+};
 }
 function dayRoute(its) {
 var p = its.filter(function (i) { return i.place; }).map(function (i) { return i.place; });
@@ -178,12 +204,16 @@ return u;
 function editItem(t, it) {
 openForm(it.id ? "編輯行程" : "新增行程", [["title", "名稱", "text", null, "req"], ["date", "日期", "select", days(t)], ["time", "開始", "time"], ["end", "結束", "time"],
 ["type", "類型", "select", Object.keys(TYPEI)], ["place", "地點（Google 地圖搜尋用）"], ["note", "備註", "textarea"]],
-it, function (v) { upsert(t, "items", it, v); }, it.id ? function () { del(t, it); } : null);
+it, function (v) {
+if ((v.time && !/^\d{2}:\d{2}$/.test(v.time)) || (v.end && !/^\d{2}:\d{2}$/.test(v.end))) { toast("時間還沒填完整，請補齊或清空"); return false; }
+if (v.time && v.end && v.end < v.time) { toast("結束時間比開始早，請確認"); return false; }
+upsert(t, "items", it, v);
+}, it.id ? function () { del(t, it); } : null);
 }
 function vCheck(t) {
 var cs = live(t.checklist).sort(function (a, b) { return (a.done - b.done) || ((a.due || "9") > (b.due || "9") ? 1 : -1); });
 var left = cs.filter(function (c) { return !c.done; }).length;
-var h = head("出發前確認", "#/t/" + t.id, '<button class="fab" id="addC">+</button>') + '<p class="muted">還有 ' + left + " 項沒完成，共 " + cs.length + " 項。</p><div class=\"card list\">";
+var h = head("出發前確認", "#/t/" + t.id, '<button class="fab" id="addC">+</button>') + subTabs(t, "check") + '<p class="muted">還有 ' + left + " 項沒完成，共 " + cs.length + " 項。</p><div class=\"card list\">";
 cs.forEach(function (c) {
 var late = !c.done && c.due && c.due < today();
 h += '<div class="li"><button class="chk' + (c.done ? " on" : "") + '" data-t="' + c.id + '">' + (c.done ? "✓" : "") + '</button><div class="grow" data-e="' + c.id + '"><div style="' + (c.done ? "text-decoration:line-through;color:#8a9aa3" : "") + '">' + esc(c.text) + "</div>" +
@@ -198,7 +228,7 @@ app.querySelectorAll("[data-x]").forEach(function (b) { b.onclick = function () 
 function editCk(t, c) { openForm(c.id ? "編輯項目" : "新增項目", [["text", "要做的事", "text", null, "req"], ["due", "期限", "date"]], c, function (v) { upsert(t, "checklist", c, v); }, c.id ? function () { del(t, c); } : null); }
 function find(arr, id) { return arr.filter(function (x) { return x.id === id; })[0]; }
 function vMap(t) {
-var h = head("地圖", "#/t/" + t.id);
+var h = head("地圖", "#/t/" + t.id) + subTabs(t, "map");
 days(t).forEach(function (d, i) {
 var its = live(t.items).filter(function (x) { return x.date === d && x.place; }).sort(byTime);
 if (!its.length) return;
@@ -208,7 +238,7 @@ its.map(function (x) { return '<div style="margin-top:8px"><a target="_blank" hr
 app.innerHTML = h;
 }
 function vStay(t) {
-var h = head("住宿", "#/t/" + t.id, '<button class="fab" id="addS">+</button>');
+var h = head("住宿", "#/t/" + t.id, '<button class="fab" id="addS">+</button>') + subTabs(t, "stay");
 live(t.stays).sort(function (a, b) { return a.checkin.localeCompare(b.checkin); }).forEach(function (s) {
 h += '<div class="card" data-e="' + s.id + '"><b>' + esc(s.name) + '</b><div class="muted">' + md(s.checkin) + " → " + md(s.checkout) + "・" + Math.round((parse(s.checkout) - parse(s.checkin)) / 864e5) + " 晚</div>" +
 (s.conf ? "<div>訂單：" + esc(s.conf) + "</div>" : "") + (s.price ? "<div>金額：" + esc(s.price) + "</div>" : "") + (s.cancel ? '<div><span class="tag warn">' + esc(s.cancel) + "</span></div>" : "") +
@@ -224,7 +254,7 @@ s, function (v) { upsert(t, "stays", s, v); }, s.id ? function () { del(t, s); }
 }
 var DST = ["需處理", "已預約", "現場候位"];
 function vDining(t) {
-var h = head("餐廳預約", "#/t/" + t.id, '<button class="fab" id="addD">+</button>'), all = live(t.dining).sort(byTime);
+var h = head("餐廳預約", "#/t/" + t.id, '<button class="fab" id="addD">+</button>') + subTabs(t, "dining"), all = live(t.dining).sort(byTime);
 DST.forEach(function (st) {
 var g = all.filter(function (x) { return x.status === st; });
 h += '<p style="margin:16px 4px 4px;font-weight:600">' + st + '<span class="muted">（' + g.length + "）</span></p>";
@@ -247,7 +277,7 @@ function twd(t, e) { return e.currency === "TWD" ? +e.amount : (+e.amount) * (+t
 function vMoney(t) {
 var ex = live(t.expenses).sort(function (a, b) { return (b.date + (b.updatedAt || 0)).localeCompare(a.date + (a.updatedAt || 0)); });
 var tot = ex.reduce(function (s, e) { return s + twd(t, e); }, 0);
-var h = head("花費", "#/t/" + t.id, '<button class="fab" id="addE">+</button>') + '<div class="card"><div class="muted">總花費（換算台幣，1 ' + esc(t.currency) + " = " + esc(t.rate) + ' TWD）</div><div class="big">NT$ ' + Math.round(tot).toLocaleString() + "</div>";
+var h = head("花費", "#/t/" + t.id, '<button class="fab" id="addE">+</button>') + subTabs(t, "money") + '<div class="card"><div class="muted">總花費（換算台幣，1 ' + esc(t.currency) + " = " + esc(t.rate) + ' TWD）</div><div class="big">NT$ ' + Math.round(tot).toLocaleString() + "</div>";
 CATS.forEach(function (c) {
 var v = ex.filter(function (e) { return e.cat === c; }).reduce(function (s, e) { return s + twd(t, e); }, 0);
 if (v) h += '<div style="margin-top:8px"><div class="row"><span class="grow">' + c + "</span><span>NT$ " + Math.round(v).toLocaleString() + '</span></div><div class="bar" style="width:' + Math.max(3, v / tot * 100) + '%"></div></div>';
@@ -266,7 +296,7 @@ openForm(e.id ? "編輯花費" : "記一筆", [["amount", "金額", "number", nu
 e, function (v) { if (!(+v.amount > 0)) { toast("金額要大於 0"); return false; } upsert(t, "expenses", e, v); }, e.id ? function () { del(t, e); } : null);
 }
 function vTickets(t) {
-var h = head("票券", "#/t/" + t.id, '<button class="fab" id="addK">+</button>');
+var h = head("票券", "#/t/" + t.id, '<button class="fab" id="addK">+</button>') + subTabs(t, "tickets");
 live(t.tickets).sort(byTime).forEach(function (k) {
 h += '<div class="card" data-e="' + k.id + '"><div class="muted">' + md(k.date) + "</div><b>🎫 " + esc(k.title) + "</b>" + (k.code ? '<div style="font-size:20px;letter-spacing:2px">' + esc(k.code) + "</div>" : "") +
 (k.note ? '<div class="muted">' + esc(k.note) + "</div>" : "") + (k.url ? '<a target="_blank" href="' + esc(k.url) + '">開啟票券連結</a>' : "") + "</div>";
@@ -280,10 +310,10 @@ openForm(k.id ? "編輯票券" : "新增票券", [["title", "名稱", "text", nu
 k, function (v) { upsert(t, "tickets", k, v); }, k.id ? function () { del(t, k); } : null);
 }
 function vPhrases(t) {
-app.innerHTML = head("常用語", "#/t/" + t.id) + '<div class="card list">' + (window.PHRASES || []).map(function (p) { return '<div class="li"><div class="grow"><div class="muted">' + esc(p[0]) + '</div><div style="font-size:19px">' + esc(p[1]) + "</div></div></div>"; }).join("") + "</div>";
+app.innerHTML = head("常用語", "#/t/" + t.id) + subTabs(t, "phrases") + '<div class="card list">' + (window.PHRASES || []).map(function (p) { return '<div class="li"><div class="grow"><div class="muted">' + esc(p[0]) + '</div><div style="font-size:19px">' + esc(p[1]) + "</div></div></div>"; }).join("") + "</div>";
 }
 function vMembers(t) {
-var h = head("旅伴", "#/t/" + t.id) + '<div class="card list">' + (t.members || []).map(function (m, i) { return '<div class="li"><div class="grow">👤 ' + esc(m) + '</div><button class="btn" data-rm="' + i + '">移除</button></div>'; }).join("") + "</div>" +
+var h = head("旅伴", "#/t/" + t.id) + subTabs(t, "members") + '<div class="card list">' + (t.members || []).map(function (m, i) { return '<div class="li"><div class="grow">👤 ' + esc(m) + '</div><button class="btn" data-rm="' + i + '">移除</button></div>'; }).join("") + "</div>" +
 '<div class="row"><input id="mName" placeholder="名字"><button class="btn pri" id="mAdd">加入</button></div><p class="muted">旅伴名字會用在「花費」的誰付的。</p>';
 app.innerHTML = h;
 document.getElementById("mAdd").onclick = function () { var v = document.getElementById("mName").value.trim(); if (!v) return; t.members = (t.members || []).concat([v]); t.updatedAt = now(); save(); render(); };
@@ -340,7 +370,7 @@ var ts = live(DB.trips), d = today(), on = ts.filter(function (t) { return statu
 var h = head("今天");
 if (on) {
 var its = live(on.items).filter(function (x) { return x.date === d; }).sort(byTime);
-h += '<div class="muted">' + esc(on.name) + "・DAY " + (days(on).indexOf(d) + 1) + "・" + md(d) + '</div><div class="card list">' + (its.map(function (x) { return '<div class="li"><b style="width:52px">' + esc(x.time || "") + '</b><div class="grow">' + (TYPEI[x.type] || "") + " " + esc(x.title) + (x.place ? '<br><a target="_blank" href="' + gq(x.place) + '">導航</a>' : "") + "</div></div>"; }).join("") || '<div class="muted">今天沒有排行程</div>') +
+h += '<div class="muted">' + esc(on.name) + "・DAY " + (days(on).indexOf(d) + 1) + "・" + md(d) + '</div><div class="card list">' + (its.map(function (x) { return '<div class="li"><b style="width:52px">' + esc(x.time || "") + '</b><div class="grow' + (x.done ? " done-line" : "") + '">' + (x.done ? "✓ " : "") + (TYPEI[x.type] || "") + " " + esc(x.title) + (x.place ? '<br><a target="_blank" href="' + gq(x.place) + '">導航</a>' : "") + "</div></div>"; }).join("") || '<div class="muted">今天沒有排行程</div>') +
 '</div><a class="btn full" href="#/t/' + on.id + "/plan?d=" + d + '">看完整行程</a>';
 } else {
 var next = ts.filter(function (t) { return status(t) === "soon"; }).sort(function (a, b) { return a.start.localeCompare(b.start); })[0];
@@ -396,6 +426,7 @@ else if (p[0] === "sync") { vSync(); navk = "sync"; }
 else if (p[0] === "about") { vAbout(); navk = "about"; }
 else vTrips();
 document.querySelectorAll("#nav a").forEach(function (a) { a.classList.toggle("on", a.dataset.k === navk); });
+var _tab = document.querySelector(".tab.on"); if (_tab && _tab.scrollIntoView) _tab.scrollIntoView({ inline: "center", block: "nearest" });
 }
 window.addEventListener("hashchange", function () { render(); window.scrollTo(0, 0); });
 document.addEventListener("visibilitychange", function () { if (!document.hidden) sync(true); });
